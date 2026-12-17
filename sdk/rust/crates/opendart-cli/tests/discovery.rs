@@ -846,10 +846,25 @@ fn non_utf8_executable_path_emits_one_global_output_encode_error() {
     std::fs::copy(env!("CARGO_BIN_EXE_opendart"), &executable)
         .expect("copy executable to non-UTF-8 path");
 
-    let output = Command::new(executable)
-        .env_remove("OPENDART_API_KEY")
-        .output()
-        .expect("copied CLI process should start");
+    // Tests in this binary spawn processes in parallel. A child forked while
+    // the copy's write descriptor was still open keeps it until exec, and Linux
+    // refuses to execute a file that is open for writing (ETXTBSY). The window
+    // closes as soon as that child execs, so retry briefly instead of failing.
+    let mut attempts = 0;
+    let output = loop {
+        match Command::new(&executable)
+            .env_remove("OPENDART_API_KEY")
+            .output()
+        {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+            {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => break result.expect("copied CLI process should start"),
+        }
+    };
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stderr.is_empty());
     assert_eq!(
