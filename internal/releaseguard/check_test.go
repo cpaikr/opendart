@@ -860,12 +860,15 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 	}{
 		{
 			name: "manifest component scope", artifact: manifestArtifact,
-			old: `"openapi/generated": "0.1.0"`, replacement: `"openapi/generated": "0.1.0", "extra": "0.1.0"`,
+			// Anchor manifest mutations on the component key, not its version:
+			// every specification release proposal advances the version, and
+			// the guard must still reject these mutations on that proposal.
+			old: `"openapi/generated": `, replacement: `"extra": "0.1.0", "openapi/generated": `,
 			invariant: "optionally published SDK component",
 		},
 		{
 			name: "manifest SemVer", artifact: manifestArtifact,
-			old: `"0.1.0"`, replacement: `"01.1.0"`,
+			old: `"openapi/generated": "`, replacement: `"openapi/generated": "0`,
 			invariant: "specification version is SemVer",
 		},
 		{
