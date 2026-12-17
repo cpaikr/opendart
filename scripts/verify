@@ -16,10 +16,11 @@ usage() {
   printf '%s\n' \
     'description: Run repository-owned verification tiers' \
     'usage: ./scripts/verify <mode>' \
-    'modes[7]{name,scope}:' \
+    'modes[8]{name,scope}:' \
     '  "fast go <go-test-args...>",Focused Go tests' \
     '  "fast rust <cargo-test-args...>",Focused Rust tests' \
     '  go,Required Linux Go pull-request contract' \
+    '  rust-conformance,Focused offline Rust-native conformance gate' \
     '  rust,Required Linux Rust pull-request contract' \
     '  pre-push,Required Linux Go and Rust contracts' \
     '  full-race,Full Go race-detector sweep' \
@@ -57,8 +58,9 @@ fast_rust() {
 }
 
 verify_targeted_race() {
-  # Each package owns concurrency or a shared test fixture. Releaseguard's AST
-  # audit keeps this explicit set aligned with concurrency-bearing Go packages.
+  # These include the CLI projection generator and model packages, which own
+  # shared test fixtures. Releaseguard's AST audit keeps this explicit set
+  # aligned with concurrency-bearing Go packages.
   go test -race -vet=off \
     ./internal/driftnotifier \
     ./internal/guide \
@@ -78,6 +80,13 @@ verify_go() {
   go run ./cmd/opendart-tool verify --repository-root .
 }
 
+verify_rust_conformance() {
+  phase "Rust conformance inventory, retained evidence, and mutation controls"
+  go test -vet=off ./internal/rustconformance ./internal/contractfixtures
+  phase "Handwritten Rust public-seam and mutation cases offline"
+  RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart --all-features --lib conformance
+}
+
 install_rust_toolchains() {
   rustup toolchain install 1.97.1 --profile minimal --component clippy --component rustfmt
   rustup target add --toolchain 1.97.1 wasm32-unknown-unknown
@@ -94,6 +103,7 @@ verify_rust_stable() {
   cargo +1.97.1 clippy --locked --offline --manifest-path sdk/rust/Cargo.toml --workspace --all-targets --all-features -- -D warnings
   cargo +1.97.1 clippy --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart --all-targets --no-default-features -- -D warnings
   cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml --workspace --all-features
+  RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart --all-features --lib conformance
   RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart --test public_contract repository_contract_corpus_crosses_the_public_interpreter
   RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart-cli --test structured_loopback
   RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart-cli --test binary_loopback
@@ -141,6 +151,10 @@ verify_rust_packages() {
   cargo +1.97.1 package --locked --offline --manifest-path sdk/rust/crates/opendart-cli/Cargo.toml --list > "${cli_package_files}"
   diff -u sdk/rust/opendart-cli-package-files.txt "${cli_package_files}"
   CARGO_TARGET_DIR="${verification_tmp}/package-target" cargo +1.97.1 package --workspace --locked --offline --manifest-path sdk/rust/Cargo.toml
+  sdk_packaged_source=$(find "${verification_tmp}/package-target/package" -mindepth 1 -maxdepth 1 -type d -name 'opendart-[0-9]*' -print)
+  test -n "${sdk_packaged_source}"
+  test "$(printf '%s\n' "${sdk_packaged_source}" | wc -l | tr -d ' ')" -eq 1
+  cargo +1.97.1 test --locked --offline --manifest-path "${sdk_packaged_source}/Cargo.toml" --all-features --no-run
 }
 
 verify_rust_install() {
@@ -220,6 +234,10 @@ case "$1" in
   go)
     require_no_arguments "$@"
     verify_go
+    ;;
+  rust-conformance)
+    require_no_arguments "$@"
+    verify_rust_conformance
     ;;
   rust)
     require_no_arguments "$@"

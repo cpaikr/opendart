@@ -4,6 +4,10 @@ This document defines the supported shell, output, credential, and compatibility
 interface for the `opendart` binary. See the
 [delivery plan](../../plans/rust/public-opendart-cli.md) for current status.
 
+The CLI grammar and discovery interface are owned independently of the
+handwritten SDK. A private generated adapter dispatches exhaustively to that SDK
+without owning protocol or HTTP behavior.
+
 ## Command grammar
 
 The primary call shape is:
@@ -12,8 +16,8 @@ The primary call shape is:
 opendart call <operation> [operation flags] --representation <json|xml>
 ```
 
-`<operation>` accepts either the canonical kebab-case name derived from the
-public SDK input type or its exact logical OpenDART ID. Discovery returns both.
+`<operation>` accepts either the reviewed CLI-owned semantic name or its exact
+logical OpenDART ID. Discovery returns both.
 Physical OpenAPI operation IDs are evidence in discovery and output, not call
 aliases.
 
@@ -27,10 +31,11 @@ representation flag and require `--output <path>`.
 rejected rather than interpreted as binary stdout, and the successful artifact
 record returns the same path spelling supplied by the caller.
 
-Generated parameter flags use kebab case from the SDK field name. Required SDK
-constructor inputs are required flags; optional SDK builders are optional
-flags. Scalar flags accept one value. A list input repeats the same flag once
-per item; the SDK, not the CLI, owns its wire-level joining and encoding.
+Parameter flags use the reviewed CLI vocabulary and expose the corresponding
+OpenAPI source concept, never a Rust field name. Required source parameters are
+required flags; optional source parameters are optional flags. Scalar flags
+accept one value. A list input repeats the same flag once per item; the SDK,
+not the CLI, owns its wire-level joining and encoding.
 Unknown flags, duplicate scalar flags, positional spillover, missing values,
 unsupported representations, empty SDK-required values, and explicit SDK
 cardinality violations fail with exit `2` before credentials or network access.
@@ -122,10 +127,9 @@ matches succeeds with an empty `operations` array.
 `operations describe` emits `kind: operation` and is self-sufficient for
 constructing a valid call. It adds operation-specific flags, requiredness, list
 shape, explicit constraints, credential requirements, call execution flags,
-representation-specific invocation templates, physical IDs and SDK response
-types, response field structure, ZIP destination requirements, and the official
-guide URL. Presentation text may be improved without changing these generated
-facts.
+representation-specific invocation templates, physical IDs, coarse output
+shape, ZIP destination requirements, and the official guide URL. Presentation
+text may be improved without changing these generated facts.
 
 The exact outer shape is `{"kind":"operation","operation":{...}}`.
 The operation has `name`, `logical_id`, `group`, `api_id`, `guide_url`,
@@ -134,16 +138,16 @@ The operation has `name`, `logical_id`, `group`, `api_id`, `guide_url`,
 `required_env: ["OPENDART_API_KEY"]`. `execution_flags` repeats the complete home
 records so the detail document stands alone.
 
-Each operation flag has `name`, `sdk_field`, `description`, `required`,
+Each operation flag has `name`, `source_name`, `description`, `required`,
 `value_kind`, and `occurrence`. Scalar flags use `occurrence: "once"`; list
 flags use `occurrence: "repeat"`. `min_items` and `max_items` appear only when
-the SDK enforces them. `constraints` appears only when the generated SDK
+the SDK enforces them. `constraints` appears only when the handwritten SDK
 enforces request-value rules. Its optional fields are `format`,
 `allowed_values`, `min_length`, `max_length`, `decimal_minimum`, and
 `decimal_maximum`; omitted fields have no implied constraint.
 
-Each representation has `name`, `physical_id`, `response_type`,
-`response_shape`, `selector_argv`, and `output`. `selector_argv` is
+Each representation has `name`, `physical_id`, `response_shape`,
+`selector_argv`, and `output`. `selector_argv` is
 `["--representation", "json"]` or `["--representation", "xml"]` when
 selection is required and is empty when the operation has one implicit
 representation. Structured output is `{"kind":"stdout"}`. ZIP output is
@@ -152,12 +156,10 @@ The artifact record also exposes `limit_argument_argv` as
 `["--artifact-limit-bytes","<positive-integer>"]`, `limit_required: false`,
 and `default_limit_bytes: 536870912`.
 
-Response shapes are recursive objects using `kind` values `object`, `array`,
-`source_value`, `source_status`, or `binary`; object shapes have an
-`additional_fields` Boolean and fields with `name`, `required`, `shape`, and an
-optional `description`, while an array has `items`. `additional_fields: true`
-means the SDK retains and serializes source fields not yet present in the
-generated schema.
+Response shape is deliberately coarse: `structured_source` means stdout
+contains the SDK's source-preserving structured reply, while `binary` means the
+exact body is published as an artifact. Discovery does not copy response
+schemas or expose Rust response-wrapper names.
 
 “Construct a valid call” means that a consumer using only the discovery JSON
 can assemble an argument vector accepted by CLI parsing and SDK preparation
@@ -234,7 +236,7 @@ A structured call has this JSON shape:
 {
   "kind": "response",
   "operation": {
-    "name": "company",
+    "name": "company-overview",
     "logical_id": "DS001-2019002",
     "physical_id": "get_company_json",
     "representation": "json"
@@ -257,13 +259,13 @@ The operation wrapper is CLI-owned. `response` is the complete typed SDK
 `SourceResponse`; its metadata remains sanitized by the SDK. `SourceReply` uses
 stable adjacent tagging:
 
-- `{"kind":"success","value":...}` for the generated response type; and
+- `{"kind":"success","value":...}` for the handwritten source-backed wrapper; and
 - `{"kind":"status","value":...}` for the complete `StatusEnvelope`.
 
-Generated response fields retain their source names. Additive fields flatten
-into the object rather than appearing under a CLI-only extension bucket. An
-absent SDK `Option` is omitted; `Some(SourceValue::null())` remains an explicit
-null. `SourceStatus` is its exact source string. Known HTTP versions use stable
+Wrapper serialization delegates to complete retained source evidence. Additive
+fields remain in their source object rather than appearing under a CLI-only
+extension bucket; absent source fields remain absent and explicit source null
+remains null. `SourceStatus` is its exact source string. Known HTTP versions use stable
 lowercase protocol strings such as `http/1.1`; an `Other` version preserves the
 SDK's stored string. Each sanitized response header is an object with `name`
 and `value`, where `value` is the exact byte array so non-UTF-8 evidence is not
@@ -304,7 +306,7 @@ Failures that do not produce a typed source reply use a CLI error envelope:
 {
   "kind": "error",
   "operation": {
-    "name": "company",
+    "name": "company-overview",
     "logical_id": "DS001-2019002",
     "physical_id": "get_company_json",
     "representation": "json"
@@ -397,7 +399,7 @@ reference:
 {
   "kind": "response",
   "operation": {
-    "name": "corp-code",
+    "name": "download-company-codes",
     "logical_id": "DS001-2019018",
     "physical_id": "get_corpCode_xml",
     "representation": "zip"

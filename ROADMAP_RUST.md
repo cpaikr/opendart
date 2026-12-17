@@ -9,21 +9,34 @@ not authorize a registry, release, secret, or workflow side effect.
 
 ## Current
 
-_None. Rust delivery is deferred._
+- No authorized Rust implementation is active. The
+  [handwritten Rust SDK conformer](plans/rust/handwritten-sdk-conformer.md)
+  completed in PR #76 after clean exhaustive offline qualification, final-head
+  CI, and independent and Codex review with no actionable findings. Public SDK
+  publication remains queued but has not started.
 
 ## Plans
 
-1. [Publish and adopt the public agent-first OpenDART CLI](plans/rust/public-opendart-cli.md)
-   is the next product outcome. Its publication work is blocked on a verified
-   non-prerelease `opendart` registry release.
-2. [Publish and adopt the public Rust SDK](tasks/rust/public-rust-sdk.md) is the
-   enabling delivery item, but its release recovery is also deferred.
+1. [Decouple the CLI presentation projection from Rust SDK symbols](plans/rust/cli-presentation-projection.md)
+   completed in PR #75. It established reviewed CLI-owned grammar, discovery,
+   and isolated dispatch before the later conformer cutover retargeted that
+   dispatch without changing the public projection.
+2. [Implement and cut over the handwritten Rust SDK conformer](plans/rust/handwritten-sdk-conformer.md)
+   completed in PR #76. It transitioned the generated public implementation to
+   one handwritten product path, including private CLI dispatch retargeting,
+   SDK generator deletion, active-documentation reconciliation, and offline
+   package qualification.
+3. [Publish and adopt the public Rust SDK](plans/rust/public-rust-sdk.md) remains
+   the enabling delivery item after the handwritten package passes its complete
+   release gate.
+4. [Publish and adopt the public agent-first OpenDART CLI](plans/rust/public-opendart-cli.md)
+   remains blocked on a verified non-prerelease `opendart` registry release.
 
-The list expresses product priority, not executable dependency order. The SDK
-must be published and verified before CLI publication can start. The
-interrupted beta.1 candidate is now a fail-closed tombstone and cannot be
-recovered by the SDK workflow. Delivery remains deferred until the replacement
-contract and a new Release Please proposal are reviewed.
+The list is the intended work order. Capturing these plans does not start them
+or authorize registry, release, secret, or workflow effects. The interrupted
+beta.1 candidate remains a fail-closed tombstone and cannot be recovered. A new
+SDK release candidate may be proposed only after the handwritten-only product
+state is complete and reviewed.
 
 ## Tasks
 

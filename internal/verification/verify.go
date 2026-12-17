@@ -11,20 +11,22 @@ import (
 	"github.com/cpaikr/opendart/internal/liveconformance"
 	openapispec "github.com/cpaikr/opendart/internal/openapi"
 	"github.com/cpaikr/opendart/internal/releaseguard"
+	"github.com/cpaikr/opendart/internal/rustconformance"
 	"github.com/cpaikr/opendart/internal/sdkgen"
 	"github.com/cpaikr/opendart/internal/sdkgen/model"
 )
 
 const (
-	phaseCatalog          = "catalog"
-	phaseSourceLint       = "source-lint"
-	phaseContractFixtures = "contract-fixtures"
-	phaseBundleLint       = "bundle-lint"
-	phaseBundleFreshness  = "bundle-freshness"
-	phaseRustSDKFreshness = "rust-sdk-freshness"
-	phaseLiveConformance  = "live-conformance-preflight"
-	phaseAuditorEvidence  = "auditor-evidence"
-	phaseReleaseGuard     = "release-guard"
+	phaseCatalog                = "catalog"
+	phaseSourceLint             = "source-lint"
+	phaseContractFixtures       = "contract-fixtures"
+	phaseBundleLint             = "bundle-lint"
+	phaseBundleFreshness        = "bundle-freshness"
+	phaseCLIProjectionFreshness = "rust-cli-projection-freshness"
+	phaseRustConformance        = "rust-conformance-contract"
+	phaseLiveConformance        = "live-conformance-preflight"
+	phaseAuditorEvidence        = "auditor-evidence"
+	phaseReleaseGuard           = "release-guard"
 )
 
 var passedPhases = []string{
@@ -33,7 +35,8 @@ var passedPhases = []string{
 	phaseContractFixtures,
 	phaseBundleFreshness,
 	phaseBundleLint,
-	phaseRustSDKFreshness,
+	phaseCLIProjectionFreshness,
+	phaseRustConformance,
 	phaseLiveConformance,
 	phaseAuditorEvidence,
 	phaseReleaseGuard,
@@ -42,8 +45,9 @@ var passedPhases = []string{
 // Report is the bounded, deterministic result of credential-free repository
 // verification. Artifact paths and detailed source metadata stay out of it.
 type Report struct {
-	PassedPhases []string       `json:"passedPhases"`
-	Catalog      CatalogSummary `json:"catalog"`
+	PassedPhases    []string               `json:"passedPhases"`
+	Catalog         CatalogSummary         `json:"catalog"`
+	RustConformance rustconformance.Report `json:"rustConformance"`
 }
 
 // CatalogSummary retains the accepted inventory totals without copying paths,
@@ -90,14 +94,15 @@ func (e *Error) Unwrap() error {
 }
 
 type dependencies struct {
-	validateCatalog func(guide.CatalogOptions) (guide.CatalogReport, error)
-	lint            func(string) ([]openapispec.LintDiagnostic, error)
-	checkFresh      func(string, string) error
-	checkFixtures   func(string) error
-	checkLive       func(string) error
-	checkEvidence   func(string) error
-	checkRelease    func(string) error
-	checkRustSDK    func(string, sdkgen.RustOutputs) error
+	validateCatalog    func(guide.CatalogOptions) (guide.CatalogReport, error)
+	lint               func(string) ([]openapispec.LintDiagnostic, error)
+	checkFresh         func(string, string) error
+	checkFixtures      func(string) error
+	checkLive          func(string) error
+	checkEvidence      func(string) error
+	checkRelease       func(string) error
+	checkCLIProjection func(sdkgen.Inputs, string) error
+	checkRustContract  func(string) (rustconformance.Report, error)
 }
 
 // Verify runs the complete repository gate using only committed local files.
@@ -112,9 +117,10 @@ func Verify(repositoryRoot string) (Report, error) {
 			_, err := liveconformance.PreflightRepository(root)
 			return err
 		},
-		checkEvidence: auditorprobe.ValidateEvidenceFile,
-		checkRelease:  releaseguard.Check,
-		checkRustSDK:  sdkgen.CheckRustFresh,
+		checkEvidence:      auditorprobe.ValidateEvidenceFile,
+		checkRelease:       releaseguard.Check,
+		checkCLIProjection: sdkgen.CheckCLIFresh,
+		checkRustContract:  rustconformance.Check,
 	})
 }
 
@@ -129,8 +135,8 @@ func verifyWith(repositoryRoot string, deps dependencies) (Report, error) {
 	source := filepath.Join(absoluteRoot, "openapi", "openapi.yaml")
 	bundle := filepath.Join(absoluteRoot, "openapi", "generated", "openapi.bundle.yaml")
 	auditorEvidence := filepath.Join(absoluteRoot, "docs", "api", "evidence", "auditor-2026-07-18.json")
-	rustSDKOutput := filepath.Join(absoluteRoot, "sdk", "rust", "crates", "opendart", "src", "generated")
 	rustCLIOutput := filepath.Join(absoluteRoot, "sdk", "rust", "crates", "opendart-cli", "src", "generated")
+	rustInterfaceInput := filepath.Join(absoluteRoot, "sdk", "rust", "interface")
 
 	catalog, err := deps.validateCatalog(guide.CatalogOptions{Root: source})
 	if err != nil {
@@ -155,9 +161,13 @@ func verifyWith(repositoryRoot string, deps dependencies) (Report, error) {
 	if err := lintArtifact(deps, phaseBundleLint, bundle); err != nil {
 		return Report{}, err
 	}
-	if err := deps.checkRustSDK(source, sdkgen.RustOutputs{SDK: rustSDKOutput, CLI: rustCLIOutput}); err != nil {
-		rule := "sdk-generation"
+	if err := deps.checkCLIProjection(
+		sdkgen.Inputs{OpenAPI: source, Interface: rustInterfaceInput}, rustCLIOutput,
+	); err != nil {
+		rule := "cli-projection-generation"
 		switch {
+		case errors.Is(err, sdkgen.ErrRustInterfaceInput):
+			rule = "rust-interface-input"
 		case errors.Is(err, sdkgen.ErrGeneratedMissing):
 			rule = "generated-missing"
 		case errors.Is(err, sdkgen.ErrGeneratedStale):
@@ -168,7 +178,10 @@ func verifyWith(repositoryRoot string, deps dependencies) (Report, error) {
 			rule = "generated-ownership"
 		}
 		operation, location := "", ""
-		artifact := rustSDKOutput
+		artifact := rustCLIOutput
+		if errors.Is(err, sdkgen.ErrRustInterfaceInput) {
+			artifact = rustInterfaceInput
+		}
 		var artifactError *sdkgen.ArtifactError
 		if errors.As(err, &artifactError) {
 			artifact = artifactError.Output
@@ -183,7 +196,18 @@ func verifyWith(repositoryRoot string, deps dependencies) (Report, error) {
 			artifact = source
 			rule, operation, location = surfaceError.Rule, surfaceError.Operation, surfaceError.Location
 		}
-		return Report{}, contextualFailure(phaseRustSDKFreshness, artifact, rule, operation, location, err)
+		return Report{}, contextualFailure(phaseCLIProjectionFreshness, artifact, rule, operation, location, err)
+	}
+	rustContract, err := deps.checkRustContract(absoluteRoot)
+	if err != nil {
+		artifact, rule, operation := filepath.Join(absoluteRoot, "sdk", "rust", "interface"), "rust-conformance-contract", ""
+		var contractError *rustconformance.Error
+		if errors.As(err, &contractError) {
+			artifact = filepath.Join(absoluteRoot, filepath.FromSlash(contractError.Artifact))
+			rule = contractError.Rule
+			operation = contractError.Operation
+		}
+		return Report{}, contextualFailure(phaseRustConformance, artifact, rule, operation, "", err)
 	}
 	if err := deps.checkLive(absoluteRoot); err != nil {
 		return Report{}, liveConformanceFailure(err)
@@ -201,7 +225,8 @@ func verifyWith(repositoryRoot string, deps dependencies) (Report, error) {
 	}
 
 	return Report{
-		PassedPhases: append([]string(nil), passedPhases...),
+		PassedPhases:    append([]string(nil), passedPhases...),
+		RustConformance: rustContract,
 		Catalog: CatalogSummary{
 			OpenAPI:          catalog.OpenAPI,
 			LogicalEndpoints: catalog.LogicalEndpoints,

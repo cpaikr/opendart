@@ -5,8 +5,11 @@ This isolated Cargo workspace contains:
 - `opendart`, the public protocol SDK; and
 - `opendart-cli`, the independently versioned binary-only public CLI.
 
-Consumer builds use Cargo and the checked-in Rust source. The private Go
-generator and canonical OpenAPI inputs remain repository tooling.
+Consumer builds use Cargo and the checked-in Rust source. The SDK implementation
+is handwritten. Private Go tooling and canonical OpenAPI inputs remain
+repository-only and generate only the CLI interface and private dispatch
+projections described by
+[ADR 0004](../../docs/decisions/0004-handwritten-rust-sdk-conformer.md).
 
 ## Verification
 
@@ -61,14 +64,13 @@ changing either behavior-defining pin requires CLI compatibility review.
 
 The package inventories require Cargo's `.cargo_vcs_info.json` for the exact
 source revision. The SDK also exposes `source_provenance()` for the semantic
-specification source, canonical bundle checksum, generator schema, and SDK
-projection checksum.
+specification source and canonical bundle checksum.
 
 ## Documentation
 
 - [Repository layout](../../docs/rust-sdk/repository-layout.md)
 - [SDK public contract](../../docs/rust-sdk/public-contract.md)
-- [Generation](../../docs/rust-sdk/generation.md)
+- [CLI projection generation](../../docs/rust-sdk/generation.md)
 - [Transport and safety](../../docs/rust-sdk/transport-and-safety.md)
 - [SDK verification and release](../../docs/rust-sdk/verification-and-release.md)
 - [CLI architecture](../../docs/rust-cli/architecture.md)
@@ -76,4 +78,4 @@ projection checksum.
 - [CLI verification and release](../../docs/rust-cli/verification-and-release.md)
 
 Current SDK delivery state is tracked in the
-[Public Rust SDK task](../../tasks/rust/public-rust-sdk.md).
+[Public Rust SDK plan](../../plans/rust/public-rust-sdk.md).
