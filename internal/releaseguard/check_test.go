@@ -1107,9 +1107,34 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 			invariant: "callable only",
 		},
 		{
-			name: "crate workflow caller secret interface", artifact: rustCrateWorkflowArtifact,
-			old: "  workflow_call:\n    inputs:", replacement: "  workflow_call:\n    secrets:\n      CARGO_REGISTRY_TOKEN:\n        required: false\n    inputs:",
-			invariant: "no caller-provided registry credential interface",
+			name: "crate workflow optional registry secret", artifact: rustCrateWorkflowArtifact,
+			old: "        required: true\n    inputs:", replacement: "        required: false\n    inputs:",
+			invariant: "requires only the registry credential from its caller",
+		},
+		{
+			name: "crate workflow extra caller secret", artifact: rustCrateWorkflowArtifact,
+			old: "    secrets:\n      CARGO_REGISTRY_TOKEN:", replacement: "    secrets:\n      OTHER_TOKEN:\n        required: false\n      CARGO_REGISTRY_TOKEN:",
+			invariant: "requires only the registry credential from its caller",
+		},
+		{
+			name: "release workflow inherits all secrets", artifact: releaseWorkflowArtifact,
+			old: "    secrets:\n      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}", replacement: "    secrets: inherit",
+			invariant: "keeps registry credentials out and actions-write authority isolated",
+		},
+		{
+			name: "release workflow passes another secret", artifact: releaseWorkflowArtifact,
+			old: "      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}", replacement: "      CARGO_REGISTRY_TOKEN: ${{ secrets.OTHER_TOKEN }}",
+			invariant: "keeps registry credentials out and actions-write authority isolated",
+		},
+		{
+			name: "release workflow omits registry secret", artifact: releaseWorkflowArtifact,
+			old: "    secrets:\n      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}\n", replacement: "",
+			invariant: "keeps registry credentials out and actions-write authority isolated",
+		},
+		{
+			name: "release verify job receives registry secret", artifact: releaseWorkflowArtifact,
+			old: "    with:\n      expected_sha: ${{ github.sha }}", replacement: "    with:\n      expected_sha: ${{ github.sha }}\n    secrets:\n      TOKEN: ${{ secrets.OTHER }}",
+			invariant: "keeps registry credentials out and actions-write authority isolated",
 		},
 		{
 			name: "crate workflow extra job", artifact: rustCrateWorkflowArtifact,

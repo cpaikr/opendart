@@ -2,6 +2,10 @@ name: Rust crate release
 
 on:
   workflow_call:
+    secrets:
+      CARGO_REGISTRY_TOKEN:
+        description: crates.io token resolved from the crates-io-opendart environment
+        required: true
     inputs:
       package:
         description: Cargo package identity

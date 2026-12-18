@@ -510,3 +510,8 @@ jobs:
       tag_name: ${{ needs.release-please.outputs.sdk_tag_name }}
       candidate_sha: ${{ needs.release-please.outputs.sdk_sha }}
       prerelease: ${{ needs.release-please.outputs.sdk_prerelease == 'true' }}
+    # GitHub resolves a reusable workflow's environment secret only when the
+    # caller passes it by name; the value still comes from the protected
+    # crates-io-opendart environment that only the publish job enters.
+    secrets:
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
