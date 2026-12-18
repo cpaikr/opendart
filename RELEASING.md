@@ -164,7 +164,11 @@ The configured first-release implementation is token-based, not OIDC-based.
 The SDK publish job is bound to the protected `crates-io-opendart` environment
 and uses only its `CARGO_REGISTRY_TOKEN`; the repository owner variable
 supplies the expected crates.io identity. The environment and release guard
-restrict the job to the approved workflow and `main`.
+restrict the job to the approved workflow and `main`. GitHub resolves an
+environment secret in a reusable workflow only when the caller passes it, so
+the orchestrator's SDK call passes exactly that one secret by name and the
+crate workflow requires it; the value still comes from the protected
+environment, and `secrets: inherit` stays forbidden.
 
 Credential access for this bootstrap must use `op-agent`. When provisioning is
 explicitly authorized, inject the existing 1Password value directly through

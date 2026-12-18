@@ -642,6 +642,7 @@ type workflowJob struct {
 	Environment     string            `yaml:"environment"`
 	Uses            string            `yaml:"uses"`
 	With            map[string]any    `yaml:"with"`
+	Secrets         any               `yaml:"secrets"`
 	Outputs         map[string]string `yaml:"outputs"`
 	Steps           []workflowStep    `yaml:"steps"`
 }
@@ -1090,7 +1091,9 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 	if !defaultRunSettings(release.Defaults) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "workflow uses default run settings"}
 	}
-	if strings.Contains(source, "cargo publish") || strings.Contains(source, "CARGO_REGISTRY_TOKEN") || strings.Contains(source, "id-token: write") || strings.Contains(source, "secrets: inherit") {
+	// The only registry credential reference is the named pass-through on the
+	// SDK release call (key and expression), checked exactly below.
+	if strings.Contains(source, "cargo publish") || strings.Count(source, "CARGO_REGISTRY_TOKEN") != 2 || strings.Contains(source, "id-token: write") || strings.Contains(source, "secrets: inherit") {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "keeps registry credentials out and actions-write authority isolated"}
 	}
 	if err := require(releaseWorkflowArtifact, "contains only approved release jobs", reflect.DeepEqual(sortedKeys(release.Jobs), []string{"dispatch-release-pr-checks", "release-please", "report-release-pr-status", "sdk-release", "verify"}), ""); err != nil {
@@ -1248,7 +1251,15 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 		"vcs_path":       "sdk/rust/crates/opendart",
 		"version":        "${{ needs.release-please.outputs.sdk_version }}",
 	}
-	if sdk.Uses != "./.github/workflows/rust-crate-release.yml" || !workflowNeedsExactly(sdk.Needs, "release-please") || !reflect.DeepEqual(sdk.Permissions, map[string]string{"contents": "write"}) || sdk.ContinueOnError || !defaultRunSettings(sdk.Defaults) || !exactWorkflowExpression(sdk.If, "needs.release-please.outputs.sdk_release_created == 'true'") || !reflect.DeepEqual(sdk.With, expectedSDKWith) {
+	for jobName, job := range release.Jobs {
+		if jobName != "sdk-release" && job.Secrets != nil {
+			return &Error{Artifact: releaseWorkflowArtifact, Invariant: "keeps registry credentials out and actions-write authority isolated", Detail: jobName}
+		}
+	}
+	// GitHub resolves a reusable workflow's environment secret only when the
+	// caller passes it; the value still comes from the protected environment.
+	expectedSDKSecrets := map[string]any{"CARGO_REGISTRY_TOKEN": "${{ secrets.CARGO_REGISTRY_TOKEN }}"}
+	if sdk.Uses != "./.github/workflows/rust-crate-release.yml" || !reflect.DeepEqual(sdk.Secrets, expectedSDKSecrets) || !workflowNeedsExactly(sdk.Needs, "release-please") || !reflect.DeepEqual(sdk.Permissions, map[string]string{"contents": "write"}) || sdk.ContinueOnError || !defaultRunSettings(sdk.Defaults) || !exactWorkflowExpression(sdk.If, "needs.release-please.outputs.sdk_release_created == 'true'") || !reflect.DeepEqual(sdk.With, expectedSDKWith) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "calls only the protected SDK release workflow with fixed component identity"}
 	}
 	if err := checkActionPins(releaseWorkflowArtifact, release); err != nil {
@@ -1285,8 +1296,10 @@ func checkRustCrateWorkflow(release workflow, source string) error {
 	if !ok || !inputsOK || !reflect.DeepEqual(sortedKeys(inputs), expectedInputs) {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "accepts only the fixed release identity inputs"}
 	}
-	if _, exposesCallerSecrets := workflowCall["secrets"]; exposesCallerSecrets {
-		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "exposes no caller-provided registry credential interface"}
+	callerSecrets, secretsOK := workflowCall["secrets"].(map[string]any)
+	registrySecret, registrySecretOK := callerSecrets["CARGO_REGISTRY_TOKEN"].(map[string]any)
+	if !secretsOK || !reflect.DeepEqual(sortedKeys(callerSecrets), []string{"CARGO_REGISTRY_TOKEN"}) || !registrySecretOK || registrySecret["required"] != true || !reflect.DeepEqual(sortedKeys(registrySecret), []string{"description", "required"}) {
+		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "requires only the registry credential from its caller"}
 	}
 	if len(release.Permissions) != 0 || release.Concurrency.Group != "rust-crate-${{ inputs.package }}-${{ inputs.version }}" || release.Concurrency.CancelInProgress {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "starts without authority and serializes an exact crate version"}
