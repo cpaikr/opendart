@@ -50,6 +50,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           releases="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100")"
           candidates="$(mktemp)"
+          config_file=release-please-config.json
 
           probe_tag_ref() {
             tag="$1"
@@ -97,6 +98,24 @@ jobs:
             if test "${match_count}" -gt 1; then
               echo "multiple GitHub releases match ${tag_name}" >&2
               exit 1
+            fi
+            if test "${component}" = sdk && test "${version}" = 0.1.0-beta.2; then
+              # The crates.io name belongs to another project. Keep this exact
+              # draft intact and exclude Rust from both release and PR creation.
+              if ! jq -e 'length == 1 and .[0].draft == true and .[0].prerelease == true and
+                .[0].target_commitish == "abc72204d3e382832a00cb354097f30cbceaabc5"' <<<"${matches}" > /dev/null; then
+                echo "blocked SDK draft state mismatch for ${tag_name}" >&2
+                exit 1
+              fi
+              git merge-base --is-ancestor "$(jq -r '.[0].target_commitish' <<<"${matches}")" "${GITHUB_SHA}"
+              tag_ref_status="$(probe_tag_ref "${tag_name}")"
+              if test "${tag_ref_status}" != absent; then
+                echo "blocked SDK draft unexpectedly has a tag: ${tag_name}" >&2
+                exit 1
+              fi
+              config_file=.github/release-please-spec.json
+              echo "::notice::SDK beta.2 remains blocked on crates.io ownership. Only specification releases are enabled."
+              return
             fi
             if test "${match_count}" = 0; then
               tag_ref_status="$(probe_tag_ref "${tag_name}")"
@@ -160,6 +179,7 @@ jobs:
 
           components="$(jq -cs 'if length <= 2 and ([.[].component] | unique | length) == length then . else error("ambiguous component recovery state") end' "${candidates}")"
           echo "components=${components}" >> "${GITHUB_OUTPUT}"
+          echo "config_file=${config_file}" >> "${GITHUB_OUTPUT}"
 
       - name: Run Release Please
         if: ${{ steps.recovery.outputs.components == '[]' }}
@@ -167,6 +187,7 @@ jobs:
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          config-file: ${{ steps.recovery.outputs.config_file }}
 
       - name: Normalize release proposal numbers
         id: proposals
@@ -183,6 +204,7 @@ jobs:
       - name: Normalize component release outputs
         id: component
         env:
+          CONFIG_FILE: ${{ steps.recovery.outputs.config_file }}
           CLI_CREATED: ${{ steps.release.outputs['sdk/rust/crates/opendart-cli--release_created'] }}
           RECOVERY_COMPONENTS: ${{ steps.recovery.outputs.components }}
           SDK_CREATED: ${{ steps.release.outputs['sdk/rust/crates/opendart--release_created'] }}
@@ -242,6 +264,10 @@ jobs:
           fi
           sdk_prerelease=false
           if test "${sdk_created}" = true; then
+            if test "${CONFIG_FILE}" != release-please-config.json || test "${SDK_VERSION}" = 0.1.0-beta.2; then
+              echo "SDK publication is blocked" >&2
+              exit 1
+            fi
             if grep -Eq '^0\.1\.0-beta\.[1-9][0-9]*$' <<<"${SDK_VERSION}"; then
               sdk_prerelease=true
             else

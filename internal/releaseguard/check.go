@@ -28,6 +28,7 @@ const (
 	driftWorkflowArtifact          = ".github/workflows/guide-drift.yml"
 	driftNotifyArtifact            = ".github/workflows/guide-drift-notify.yml"
 	configArtifact                 = "release-please-config.json"
+	specConfigArtifact             = ".github/release-please-spec.json"
 	manifestArtifact               = ".release-please-manifest.json"
 	specificationPackagePath       = "openapi/generated"
 	rustPackagePath                = "sdk/rust/crates/opendart"
@@ -49,9 +50,9 @@ const (
 	uploadArtifactAction           = "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a"
 	downloadArtifactAction         = "actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c"
 	verifyConcurrencyGroup         = "${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}"
-	recoveryScriptDigest           = "e89afe63da8e3ea1e7358ca85dff550e8337fc027fc204e9fcd1d4dad5e615ba"
+	recoveryScriptDigest           = "b54a6b58fa5e4eaf283d3115b990d53b5ff526e3f26a74a6160f7638366d8369"
 	proposalScriptDigest           = "996a55e656f9409c6f4a6ee882d9c23d73f070cead0d20d27000afea41723d9d"
-	componentScriptDigest          = "695c00a82d604738ac93fa794396acaf8f2d3e95d4f1b434721f727f10177fb8"
+	componentScriptDigest          = "9e17b7b5a7f0644860a4aff4f9279af63d6d0c257a6982befdc05a8b67e589b2"
 	dispatchScriptDigest           = "8e243fcb82c1d33d2fa3414d504f9f33e1a553c0ed488695b3fb8e18ee7fd0e3"
 	reportProposalScriptDigest     = "d4d4c4abf3621cc737a28de686982e419fc3028199da05f02c9dbd4a70755129"
 	candidateInputScriptDigest     = "58e8d863f7b44be6444100c828d15b5437ee3bce440c8883788cb902b45516d6"
@@ -283,6 +284,13 @@ func Check(repositoryRoot string) error {
 		return err
 	}
 	if err := checkReleaseConfiguration(configSource, manifestSource, cargoSource, cliCargoSource, lockSource, compatibilityLockSource); err != nil {
+		return err
+	}
+	specConfigSource, err := readArtifact(absoluteRoot, specConfigArtifact)
+	if err != nil {
+		return err
+	}
+	if err := checkSpecOnlyConfig(configSource, specConfigSource); err != nil {
 		return err
 	}
 	provenanceSource, err := readArtifact(absoluteRoot, rustProvenanceArtifact)
@@ -708,6 +716,26 @@ type releaseStepExpectation struct {
 	uses      string
 	with      map[string]any
 	env       map[string]string
+}
+
+// The pinned action reads configuration from the target branch. Keep the
+// restricted file identical to the reviewed spec policy, except that it must
+// refresh stale proposal branches even when their release notes are unchanged.
+func checkSpecOnlyConfig(configSource, specConfigSource []byte) error {
+	var expected, actual map[string]any
+	if err := json.Unmarshal(configSource, &expected); err != nil {
+		return &Error{Artifact: configArtifact, Invariant: "valid JSON", Cause: err}
+	}
+	if err := json.Unmarshal(specConfigSource, &actual); err != nil {
+		return &Error{Artifact: specConfigArtifact, Invariant: "valid JSON", Cause: err}
+	}
+	packages, ok := expected["packages"].(map[string]any)
+	if !ok {
+		return &Error{Artifact: configArtifact, Invariant: "contains a packages object"}
+	}
+	expected["packages"] = map[string]any{specificationPackagePath: packages[specificationPackagePath]}
+	expected["always-update"] = true
+	return require(specConfigArtifact, "only refreshes the canonical specification component", reflect.DeepEqual(actual, expected), "")
 }
 
 func checkReleaseConfiguration(configSource, manifestSource, cargoSource, cliCargoSource, lockSource, compatibilityLockSource []byte) error {
@@ -1136,7 +1164,7 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 		}
 	}
 	releaseStepIndex, releaseStep, err := stepByID(releaseJob.Steps, "release")
-	if err != nil || releaseStep.Uses != releasePleaseAction || releaseStep.Run != "" || !exactWorkflowExpression(releaseStep.If, "steps.recovery.outputs.components == '[]'") || !reflect.DeepEqual(releaseStep.With, map[string]any{"token": "${{ secrets.GITHUB_TOKEN }}"}) {
+	if err != nil || releaseStep.Uses != releasePleaseAction || releaseStep.Run != "" || !exactWorkflowExpression(releaseStep.If, "steps.recovery.outputs.components == '[]'") || !reflect.DeepEqual(releaseStep.With, map[string]any{"token": "${{ secrets.GITHUB_TOKEN }}", "config-file": "${{ steps.recovery.outputs.config_file }}"}) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "uses the approved pinned Release Please action only outside recovery", Cause: err}
 	}
 	recoveryIndex, recovery, err := stepByID(releaseJob.Steps, "recovery")
@@ -1147,7 +1175,8 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 		"tag_ref_status=\"$(probe_tag_ref \"${tag_name}\")\"", "inspect_component specification openapi/generated v",
 		"inspect_component sdk sdk/rust/crates/opendart opendart-v",
 		"if test \"${component}\" = sdk;", "test \"${version}\" = 0.1.0-beta.1",
-		"157d78aa62bace4b00df6677bc3372baf88b9281", "superseded SDK candidate state mismatch") {
+		"157d78aa62bace4b00df6677bc3372baf88b9281", "superseded SDK candidate state mismatch",
+		"abc72204d3e382832a00cb354097f30cbceaabc5", "blocked SDK draft state mismatch", "config_file="+specConfigArtifact) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "component recovery fails closed on ambiguous, tag-only, or non-ancestor state", Detail: recoveryDigestDetail, Cause: err}
 	}
 	_, proposals, err := stepByID(releaseJob.Steps, "proposals")
@@ -1157,6 +1186,7 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 	}
 	_, component, err := stepByID(releaseJob.Steps, "component")
 	expectedComponentEnv := map[string]string{
+		"CONFIG_FILE":         "${{ steps.recovery.outputs.config_file }}",
 		"CLI_CREATED":         "${{ steps.release.outputs['sdk/rust/crates/opendart-cli--release_created'] }}",
 		"RECOVERY_COMPONENTS": "${{ steps.recovery.outputs.components }}",
 		"SDK_CREATED":         "${{ steps.release.outputs['sdk/rust/crates/opendart--release_created'] }}",
