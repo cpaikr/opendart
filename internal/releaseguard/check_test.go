@@ -1042,6 +1042,21 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 			invariant: "release proposal and specification publication",
 		},
 		{
+			name: "spec-only config cannot add SDK", artifact: specConfigArtifact,
+			old: `"packages": {`, replacement: `"packages": {"sdk/rust/crates/opendart": {},`,
+			invariant: "only refreshes the canonical specification",
+		},
+		{
+			name: "spec-only config must refresh unchanged notes", artifact: specConfigArtifact,
+			old: `"always-update": true`, replacement: `"always-update": false`,
+			invariant: "only refreshes the canonical specification",
+		},
+		{
+			name: "release action must honor recovery scope", artifact: releaseWorkflowArtifact,
+			old: "config-file: ${{ steps.recovery.outputs.config_file }}", replacement: "config-file: release-please-config.json",
+			invariant: "approved pinned Release Please action",
+		},
+		{
 			name: "pinned release action", artifact: releaseWorkflowArtifact,
 			old: "googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7", replacement: "googleapis/release-please-action@v5",
 			invariant: "approved pinned Release Please action",
@@ -1931,7 +1946,8 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 	)
 	draftSpec := fmt.Sprintf(`{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commitish":%q}`, currentSHA)
 	draftBetaSDK := fmt.Sprintf(`{"tag_name":"opendart-v0.1.0-beta.1","draft":true,"prerelease":true,"target_commitish":%q}`, beta1SHA)
-	draftBeta2SDK := fmt.Sprintf(`{"tag_name":"opendart-v0.1.0-beta.2","draft":true,"prerelease":true,"target_commitish":%q}`, sdkSHA)
+	draftBeta2SDK := `{"tag_name":"opendart-v0.1.0-beta.2","draft":true,"prerelease":true,"target_commitish":"abc72204d3e382832a00cb354097f30cbceaabc5"}`
+	draftBeta3SDK := fmt.Sprintf(`{"tag_name":"opendart-v0.1.0-beta.3","draft":true,"prerelease":true,"target_commitish":%q}`, sdkSHA)
 	draftStableSDK := fmt.Sprintf(`{"tag_name":"opendart-v0.1.0","draft":true,"prerelease":false,"target_commitish":%q}`, sdkSHA)
 	completeSpec := fmt.Sprintf(`{"tag_name":"v0.1.0","draft":false,"prerelease":false,"target_commitish":%q}`, currentSHA)
 
@@ -1946,6 +1962,7 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 		specSHA                string
 		freshSDKVersion        string
 		freshSDKSHA            string
+		publishedTagSHA        string
 		wantRunReleasePlease   bool
 		wantSpecCreated        string
 		wantSDKCreated         string
@@ -1972,10 +1989,26 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 			wantSpecTag: "v0.1.0", wantSpecVersion: "0.1.0", wantSpecSHA: currentSHA,
 		},
 		{
-			name: "next beta remains recoverable", sdkVersion: "0.1.0-beta.2", releases: `[[` + draftBeta2SDK + `]]`,
+			name: "blocked SDK allows a specification proposal", sdkVersion: "0.1.0-beta.2", releases: `[[` + completeSpec + `,` + draftBeta2SDK + `]]`,
+			publishedTagSHA:      "43d614676c17c9b3350068d1954adbcb00bbbc30",
+			wantRunReleasePlease: true, wantSpecCreated: "false", wantSDKCreated: "false", wantSDKPrerelease: "false", wantSpecVersion: "0.1.0",
+		},
+		{
+			name: "blocked SDK allows a fresh specification release", sdkVersion: "0.1.0-beta.2", releases: `[[` + draftBeta2SDK + `]]`,
+			specCreated: "true", specTag: "v0.1.0", specSHA: currentSHA,
+			wantRunReleasePlease: true, wantSpecCreated: "true", wantSDKCreated: "false", wantSDKPrerelease: "false",
+			wantSpecTag: "v0.1.0", wantSpecVersion: "0.1.0", wantSpecSHA: currentSHA,
+		},
+		{
+			name: "blocked SDK allows specification recovery", sdkVersion: "0.1.0-beta.2", releases: `[[` + draftSpec + `,` + draftBeta2SDK + `]]`,
+			wantSpecCreated: "true", wantSDKCreated: "false", wantSDKPrerelease: "false", wantRecoveryComponents: 1,
+			wantSpecTag: "v0.1.0", wantSpecVersion: "0.1.0", wantSpecSHA: currentSHA,
+		},
+		{
+			name: "next beta remains recoverable", sdkVersion: "0.1.0-beta.3", releases: `[[` + draftBeta3SDK + `]]`,
 			wantSpecCreated: "false", wantSDKCreated: "true", wantSDKPrerelease: "true", wantRecoveryComponents: 1,
 			wantSpecVersion: "0.1.0",
-			wantSDKTag:      "opendart-v0.1.0-beta.2", wantSDKVersion: "0.1.0-beta.2", wantSDKSHA: sdkSHA,
+			wantSDKTag:      "opendart-v0.1.0-beta.3", wantSDKVersion: "0.1.0-beta.3", wantSDKSHA: sdkSHA,
 		},
 		{
 			name: "mixed complete and stable draft recovery", sdkVersion: "0.1.0", releases: `[[` + completeSpec + `,` + draftStableSDK + `]]`,
@@ -2000,12 +2033,16 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 				t.Fatal(err)
 			}
 			mockPath := installReleaseWorkflowMocks(t, root)
+			tagSHA := test.publishedTagSHA
+			if tagSHA == "" {
+				tagSHA = currentSHA
+			}
 			recoveryOutput := runReleaseWorkflowScript(t, root, recovery.Run, map[string]string{
 				"GH_TOKEN":          "test-token",
 				"GITHUB_REPOSITORY": "cpaikr/opendart",
 				"GITHUB_SHA":        currentSHA,
 				"MOCK_RELEASES":     test.releases,
-				"MOCK_TAG_SHA":      currentSHA,
+				"MOCK_TAG_SHA":      tagSHA,
 				"PATH":              mockPath + string(os.PathListSeparator) + os.Getenv("PATH"),
 			})
 
@@ -2020,7 +2057,15 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 				t.Fatalf("run Release Please = %t, want %t", got, test.wantRunReleasePlease)
 			}
 
+			wantConfig := configArtifact
+			if test.sdkVersion == "0.1.0-beta.2" {
+				wantConfig = specConfigArtifact
+			}
+			if got := recoveryOutput["config_file"]; got != wantConfig {
+				t.Fatalf("release config = %q, want %q", got, wantConfig)
+			}
 			componentOutput := runReleaseWorkflowScript(t, root, component.Run, map[string]string{
+				"CONFIG_FILE":         recoveryOutput["config_file"],
 				"CLI_CREATED":         "false",
 				"RECOVERY_COMPONENTS": recoveryOutput["components"],
 				"SDK_CREATED":         test.sdkCreated,
@@ -2049,9 +2094,24 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 			}
 		})
 	}
+
+	for _, test := range []struct{ config, version string }{
+		{specConfigArtifact, "0.1.0-beta.3"},
+		{configArtifact, "0.1.0-beta.2"},
+	} {
+		t.Run("reject SDK output "+test.config, func(t *testing.T) {
+			output := runReleaseWorkflowScriptFailure(t, t.TempDir(), component.Run, map[string]string{
+				"CONFIG_FILE": test.config, "RECOVERY_COMPONENTS": "[]", "SDK_CREATED": "true",
+				"SDK_VERSION": test.version, "SDK_TAG": "opendart-v" + test.version, "SDK_SHA": sdkSHA,
+			})
+			if !strings.Contains(output, "SDK publication is blocked") {
+				t.Fatalf("unexpected workflow failure: %s", output)
+			}
+		})
+	}
 }
 
-func TestSupersededSDKCandidateRejectsMismatchedState(t *testing.T) {
+func TestHeldSDKCandidatesRejectMismatchedState(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the release workflow runs with a POSIX shell on ubuntu-latest")
 	}
@@ -2077,43 +2137,59 @@ func TestSupersededSDKCandidateRejectsMismatchedState(t *testing.T) {
 	const (
 		currentSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 		beta1SHA   = "157d78aa62bace4b00df6677bc3372baf88b9281"
+		beta2SHA   = "abc72204d3e382832a00cb354097f30cbceaabc5"
 	)
 	draftSpec := fmt.Sprintf(`{"tag_name":"v0.1.0","draft":true,"prerelease":false,"target_commitish":%q}`, currentSHA)
-	tests := []struct {
-		name       string
-		draft      bool
-		prerelease bool
-		target     string
-		tagExists  bool
-		want       string
-	}{
-		{name: "published release", draft: false, prerelease: true, target: beta1SHA, want: "superseded SDK candidate state mismatch"},
-		{name: "non-prerelease release", draft: true, prerelease: false, target: beta1SHA, want: "superseded SDK candidate state mismatch"},
-		{name: "unexpected target", draft: true, prerelease: true, target: currentSHA, want: "superseded SDK candidate state mismatch"},
-		{name: "existing tag", draft: true, prerelease: true, target: beta1SHA, tagExists: true, want: "superseded SDK candidate unexpectedly has a tag"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			manifest := "{\n  \"openapi/generated\": \"0.1.0\",\n  \"sdk/rust/crates/opendart\": \"0.1.0-beta.1\"\n}\n"
-			if err := os.WriteFile(filepath.Join(root, manifestArtifact), []byte(manifest), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			mockPath := installReleaseWorkflowMocks(t, root)
-			release := fmt.Sprintf(`{"tag_name":"opendart-v0.1.0-beta.1","draft":%t,"prerelease":%t,"target_commitish":%q}`, test.draft, test.prerelease, test.target)
-			output := runReleaseWorkflowScriptFailure(t, root, recovery.Run, map[string]string{
-				"GH_TOKEN":          "test-token",
-				"GITHUB_REPOSITORY": "cpaikr/opendart",
-				"GITHUB_SHA":        currentSHA,
-				"MOCK_RELEASES":     `[[` + draftSpec + `,` + release + `]]`,
-				"MOCK_TAG_EXISTS":   strconv.FormatBool(test.tagExists),
-				"PATH":              mockPath + string(os.PathListSeparator) + os.Getenv("PATH"),
+	for _, candidate := range []struct{ version, sha, message string }{
+		{"0.1.0-beta.1", beta1SHA, "superseded SDK candidate"},
+		{"0.1.0-beta.2", beta2SHA, "blocked SDK draft"},
+	} {
+		release := func(draft, prerelease bool, target string) string {
+			return fmt.Sprintf(`{"tag_name":"opendart-v%s","draft":%t,"prerelease":%t,"target_commitish":%q}`, candidate.version, draft, prerelease, target)
+		}
+		valid := release(true, true, candidate.sha)
+		type scenario struct {
+			name, releases, want string
+			tagExists, unrelated bool
+		}
+		tests := []scenario{
+			{name: "published release", releases: release(false, true, candidate.sha), want: candidate.message + " state mismatch"},
+			{name: "non-prerelease release", releases: release(true, false, candidate.sha), want: candidate.message + " state mismatch"},
+			{name: "unexpected target", releases: release(true, true, currentSHA), want: candidate.message + " state mismatch"},
+			{name: "existing tag", releases: valid, tagExists: true, want: candidate.message + " unexpectedly has a tag"},
+		}
+		if candidate.sha == beta2SHA {
+			tests = append(tests,
+				scenario{name: "missing draft", want: candidate.message + " state mismatch"},
+				scenario{name: "duplicate drafts", releases: valid + "," + valid, want: "multiple GitHub releases"},
+				scenario{name: "unrelated target", releases: valid, unrelated: true, want: "mock rejected ancestry"},
+			)
+		}
+		for _, test := range tests {
+			t.Run(candidate.version+"/"+test.name, func(t *testing.T) {
+				root := t.TempDir()
+				manifest := fmt.Sprintf(`{"openapi/generated":"0.1.0","sdk/rust/crates/opendart":%q}`, candidate.version)
+				if err := os.WriteFile(filepath.Join(root, manifestArtifact), []byte(manifest), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				releases := draftSpec
+				if test.releases != "" {
+					releases += "," + test.releases
+				}
+				output := runReleaseWorkflowScriptFailure(t, root, recovery.Run, map[string]string{
+					"GH_TOKEN":           "test-token",
+					"GITHUB_REPOSITORY":  "cpaikr/opendart",
+					"GITHUB_SHA":         currentSHA,
+					"MOCK_RELEASES":      "[[" + releases + "]]",
+					"MOCK_TAG_EXISTS":    strconv.FormatBool(test.tagExists),
+					"MOCK_UNRELATED_SDK": strconv.FormatBool(test.unrelated),
+					"PATH":               installReleaseWorkflowMocks(t, root) + string(os.PathListSeparator) + os.Getenv("PATH"),
+				})
+				if !strings.Contains(output, test.want) {
+					t.Fatalf("workflow failure = %q, want substring %q", output, test.want)
+				}
 			})
-			if !strings.Contains(output, test.want) {
-				t.Fatalf("workflow failure = %q, want substring %q", output, test.want)
-			}
-		})
+		}
 	}
 }
 
@@ -2161,6 +2237,10 @@ case "$1:$2" in
     printf '%s\n' "${GITHUB_SHA}"
     ;;
   merge-base:--is-ancestor)
+    if test "${MOCK_UNRELATED_SDK:-false}" = true && test "$3" = abc72204d3e382832a00cb354097f30cbceaabc5; then
+      echo "mock rejected ancestry" >&2
+      exit 1
+    fi
     exit 0
     ;;
   *)
@@ -2312,6 +2392,7 @@ func (fixture releaseArtifactFixture) copy(t *testing.T) string {
 	targetRoot := t.TempDir()
 	for _, artifact := range []string{
 		configArtifact,
+		specConfigArtifact,
 		manifestArtifact,
 		rustCargoArtifact,
 		rustCLICargoArtifact,

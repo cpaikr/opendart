@@ -6,7 +6,7 @@ at different publication states:
 | Component | Release identity | Current state |
 | --- | --- | --- |
 | Canonical OpenAPI bundle | root changelog and `vX.Y.Z` | Public release path is active. |
-| `opendart` Rust crate | `sdk/rust/crates/opendart` and `opendart-vX.Y.Z` | Release automation is connected. The unpublished `0.1.0-beta.1` candidate is superseded and guarded as a recovery tombstone while a replacement beta awaits review. |
+| `opendart` Rust crate | `sdk/rust/crates/opendart` and `opendart-vX.Y.Z` | The unpublished `0.1.0-beta.1` is superseded. The `0.1.0-beta.2` draft is on hold because another project owns the crates.io name. |
 | `opendart-cli` Rust crate | `sdk/rust/crates/opendart-cli` and `opendart-cli-vX.Y.Z` | Independent ownership is configured for future use, but release eligibility and publication are disabled. |
 
 The [Rust roadmap](ROADMAP_RUST.md) and
@@ -157,6 +157,24 @@ Only the SDK is connected to the reusable crate-publication workflow. The CLI
 remains a stop condition. Its source-package gate and future release boundary
 are documented in the
 [CLI verification guide](docs/rust-cli/verification-and-release.md).
+
+### SDK name conflict
+
+While the SDK manifest records `0.1.0-beta.2`, the orchestrator requires
+exactly one untagged prerelease draft for `opendart-v0.1.0-beta.2` at
+`abc72204d3e382832a00cb354097f30cbceaabc5`. That commit must remain an
+ancestor of the verified push. Missing or changed evidence stops the run.
+
+With that draft on hold, the orchestrator can recover a specification draft
+or run Release Please with [only the specification](.github/release-please-spec.json).
+The release guard checks this configuration against the canonical specification
+settings. It forces a proposal refresh even when only the base manifest changed.
+The usual review and exact-SHA verification gates still apply. Leave Rust
+proposals and drafts untouched. Do not retry an older publication workflow.
+
+Resuming SDK work requires a maintainer decision on package identity, fresh
+registry and ownership checks, and a reviewed change to the hold and its tests.
+Keep the owner check in place. A rename requires a new candidate.
 
 ### Current bootstrap boundary
 
