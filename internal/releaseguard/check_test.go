@@ -39,7 +39,7 @@ func TestVerifyAggregateScriptFailsClosed(t *testing.T) {
 			name: "success",
 			results: map[string]string{
 				"GO_RESULT": "success", "RUST_RESULT": "success",
-				"MACOS_RESULT": "success", "WINDOWS_RESULT": "success",
+				"WINDOWS_RESULT": "success",
 			},
 			wantOK: true,
 		},
@@ -47,21 +47,21 @@ func TestVerifyAggregateScriptFailsClosed(t *testing.T) {
 			name: "failure",
 			results: map[string]string{
 				"GO_RESULT": "failure", "RUST_RESULT": "success",
-				"MACOS_RESULT": "success", "WINDOWS_RESULT": "success",
+				"WINDOWS_RESULT": "success",
 			},
 		},
 		{
 			name: "cancelled",
 			results: map[string]string{
 				"GO_RESULT": "success", "RUST_RESULT": "cancelled",
-				"MACOS_RESULT": "success", "WINDOWS_RESULT": "success",
+				"WINDOWS_RESULT": "success",
 			},
 		},
 		{
 			name: "unexpected skip",
 			results: map[string]string{
 				"GO_RESULT": "success", "RUST_RESULT": "success",
-				"MACOS_RESULT": "skipped", "WINDOWS_RESULT": "success",
+				"WINDOWS_RESULT": "skipped",
 			},
 		},
 	}
@@ -1444,12 +1444,12 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "native artifact runner", artifact: verifyWorkflowArtifact,
-			old: "runs-on: macos-latest", replacement: "runs-on: ubuntu-latest",
+			old: "runs-on: windows-latest", replacement: "runs-on: ubuntu-latest",
 			invariant: "native artifact jobs use approved runners and timeouts",
 		},
 		{
 			name: "native artifact protected environment", artifact: verifyWorkflowArtifact,
-			old: "  artifact-macos:\n    runs-on:", replacement: "  artifact-macos:\n    environment: protected\n    runs-on:",
+			old: "  artifact-windows:\n    runs-on:", replacement: "  artifact-windows:\n    environment: protected\n    runs-on:",
 			invariant: "native artifact jobs use default execution controls",
 		},
 		{

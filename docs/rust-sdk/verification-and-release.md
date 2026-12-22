@@ -36,7 +36,8 @@ From the repository root:
 `scripts/verify` is the command source shared by local development and Linux
 GitHub Actions. The Rust mode may fetch locked registry dependencies first;
 formatting, compilation, tests, documentation, and packaging then run offline.
-Native macOS and Windows artifact checks remain CI-owned.
+Native Windows artifact checks remain CI-owned. Check macOS
+[locally](../rust-cli/verification-and-release.md#check-macos-locally).
 
 ### Repository verification
 

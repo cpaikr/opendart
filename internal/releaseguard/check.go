@@ -168,15 +168,10 @@ sdk_packaged_source=$(find "${verification_tmp}/package-target/package" -mindept
 test -n "${sdk_packaged_source}"
 test "$(printf '%s\n' "${sdk_packaged_source}" | wc -l | tr -d ' ')" -eq 1
 cargo +1.97.1 test --locked --offline --manifest-path "${sdk_packaged_source}/Cargo.toml" --all-features --no-run`
-	sourceInstallScript = `install_workspace="$(mktemp -d)"
-CARGO_TARGET_DIR="${install_workspace}/target" cargo +1.97.1 install --locked --offline --path sdk/rust/crates/opendart-cli --root "${install_workspace}/root"
-"${install_workspace}/root/bin/opendart" --version
-"${install_workspace}/root/bin/opendart" operations list > /dev/null`
 	verifyAggregateScript = `failed=0
 for result in \
   "go=${GO_RESULT}" \
   "rust=${RUST_RESULT}" \
-  "artifact-macos=${MACOS_RESULT}" \
   "artifact-windows=${WINDOWS_RESULT}"
 do
   case "${result}" in
@@ -1503,19 +1498,11 @@ func checkVerifyWorkflow(verify workflow, source string) error {
 	); err != nil {
 		return err
 	}
-	if err := require(verifyWorkflowArtifact, "contains only approved verification jobs", reflect.DeepEqual(sortedKeys(verify.Jobs), []string{"artifact-macos", "artifact-windows", "go", "rust", "verify"}), ""); err != nil {
+	if err := require(verifyWorkflowArtifact, "contains only approved verification jobs", reflect.DeepEqual(sortedKeys(verify.Jobs), []string{"artifact-windows", "go", "rust", "verify"}), ""); err != nil {
 		return err
 	}
-	for _, native := range []struct {
-		name   string
-		runner string
-	}{
-		{name: "artifact-macos", runner: "macos-latest"},
-		{name: "artifact-windows", runner: "windows-latest"},
-	} {
-		if err := checkNativeArtifactJob(native.name, native.runner, verify.Jobs[native.name]); err != nil {
-			return err
-		}
+	if err := checkWindowsArtifactJob("artifact-windows", verify.Jobs["artifact-windows"]); err != nil {
+		return err
 	}
 	if err := checkCredentialFreeSource(verifyWorkflowArtifact, source); err != nil {
 		return err
@@ -1595,7 +1582,7 @@ func checkVerificationJob(name string, job workflowJob, expected []workflowStepE
 }
 
 func checkVerifyAggregateJob(job workflowJob) error {
-	requiredJobs := []string{"go", "rust", "artifact-macos", "artifact-windows"}
+	requiredJobs := []string{"go", "rust", "artifact-windows"}
 	if !exactWorkflowExpression(job.If, "always()") || job.ContinueOnError || job.Environment != "" || job.Uses != "" || len(job.Permissions) != 0 {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "aggregate verify job always evaluates dependency results"}
 	}
@@ -1612,7 +1599,6 @@ func checkVerifyAggregateJob(job workflowJob) error {
 	expectedEnvironment := map[string]string{
 		"GO_RESULT":      "${{ needs.go.result }}",
 		"RUST_RESULT":    "${{ needs.rust.result }}",
-		"MACOS_RESULT":   "${{ needs.artifact-macos.result }}",
 		"WINDOWS_RESULT": "${{ needs.artifact-windows.result }}",
 	}
 	if step.Name != "Require successful verification jobs" ||
@@ -1627,28 +1613,21 @@ func checkVerifyAggregateJob(job workflowJob) error {
 	return nil
 }
 
-func checkNativeArtifactJob(name, runner string, job workflowJob) error {
+func checkWindowsArtifactJob(name string, job workflowJob) error {
 	if !defaultJobExecution(job) || !workflowNeedsExactly(job.Needs) || job.Environment != "" || job.Uses != "" || len(job.Permissions) != 0 || !defaultRunSettings(job.Defaults) {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "native artifact jobs use default execution controls", Detail: name}
 	}
-	if job.RunsOn != runner || job.TimeoutMinutes != 20 {
+	if job.RunsOn != "windows-latest" || job.TimeoutMinutes != 20 {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "native artifact jobs use approved runners and timeouts", Detail: name}
-	}
-	installScript := sourceInstallScript
-	if runner == "windows-latest" {
-		installScript = windowsSourceInstallScript
 	}
 	expected := []workflowStepExpectation{
 		{name: "Check out repository", uses: "actions/checkout", with: map[string]any{"fetch-depth": 0, "persist-credentials": false, "ref": "${{ inputs.expected_sha || github.sha }}"}},
 		{name: "Attest checked-out revision", run: `test "${GITHUB_SHA}" = "${EXPECTED_SHA}"
-test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"`, env: map[string]string{"EXPECTED_SHA": "${{ inputs.expected_sha || github.sha }}"}},
+test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"`, env: map[string]string{"EXPECTED_SHA": "${{ inputs.expected_sha || github.sha }}"}, shell: "bash"},
 		{name: "Install pinned Rust toolchain", run: "rustup toolchain install 1.97.1 --profile minimal"},
 		{name: "Fetch locked Rust dependencies", run: nativeArtifactFetchScript},
 		{name: "Verify native binary artifact behavior", run: nativeArtifactTestScript, env: map[string]string{"RUSTFLAGS": "--cfg opendart_compat"}},
-		{name: "Install CLI from reviewed source offline", run: installScript},
-	}
-	if runner == "windows-latest" {
-		expected[1].shell = "bash"
+		{name: "Install CLI from reviewed source offline", run: windowsSourceInstallScript},
 	}
 	if len(job.Steps) != len(expected) {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "native artifact jobs use only approved steps", Detail: name}

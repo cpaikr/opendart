@@ -136,7 +136,7 @@ conformance is deliberately outside all three tiers and still runs only
 through `scripts/with-opendart-env`.
 
 CI runs the Go and Rust contracts independently and adds native CLI artifact
-checks on macOS and Windows. The stable aggregate `verify` job succeeds only
+checks on Windows. The stable aggregate `verify` job succeeds only
 when every required job succeeds. The repository-owned verification script and
 release guard are the source of truth for the exact package, race, compatibility,
 and artifact gates.
