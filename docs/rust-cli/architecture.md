@@ -253,8 +253,8 @@ generator-owned and handwritten runtime code remains crate-owned.
 - Artifact publication is anchored to retained directory identities. A
   successful commit contains only bytes written through the owned staging
   handle; unsupported identity-based publication fails without a destination.
-- The packaged source distribution is verified natively on Linux, macOS, and
-  Windows. Prebuilt target and platform-version policy is a separate boundary.
+- The packaged source distribution is verified natively on Linux and Windows in
+  CI, and on macOS by a local check before a CLI release. Prebuilt target and platform-version policy is a separate boundary.
 - Generated CLI outputs are committed, deterministic, and verified offline;
   consumer builds run neither Go nor OpenAPI parsing.
 

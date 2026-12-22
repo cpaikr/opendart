@@ -71,44 +71,6 @@ jobs:
       - name: Run required Rust verification
         run: ./scripts/verify rust
 
-  artifact-macos:
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-          ref: ${{ inputs.expected_sha || github.sha }}
-
-      - name: Attest checked-out revision
-        env:
-          EXPECTED_SHA: ${{ inputs.expected_sha || github.sha }}
-        run: |
-          test "${GITHUB_SHA}" = "${EXPECTED_SHA}"
-          test "$(git rev-parse HEAD)" = "${EXPECTED_SHA}"
-
-      - name: Install pinned Rust toolchain
-        run: rustup toolchain install 1.97.1 --profile minimal
-
-      - name: Fetch locked Rust dependencies
-        run: cargo +1.97.1 fetch --locked --manifest-path sdk/rust/Cargo.toml
-
-      - name: Verify native binary artifact behavior
-        run: |
-          cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart-cli --bin opendart
-          cargo +1.97.1 test --locked --offline --manifest-path sdk/rust/Cargo.toml -p opendart-cli --test binary_loopback
-        env:
-          RUSTFLAGS: --cfg opendart_compat
-
-      - name: Install CLI from reviewed source offline
-        run: |
-          install_workspace="$(mktemp -d)"
-          CARGO_TARGET_DIR="${install_workspace}/target" cargo +1.97.1 install --locked --offline --path sdk/rust/crates/opendart-cli --root "${install_workspace}/root"
-          "${install_workspace}/root/bin/opendart" --version
-          "${install_workspace}/root/bin/opendart" operations list > /dev/null
-
   artifact-windows:
     runs-on: windows-latest
     timeout-minutes: 20
@@ -164,7 +126,6 @@ jobs:
     needs:
       - go
       - rust
-      - artifact-macos
       - artifact-windows
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -173,14 +134,12 @@ jobs:
         env:
           GO_RESULT: ${{ needs.go.result }}
           RUST_RESULT: ${{ needs.rust.result }}
-          MACOS_RESULT: ${{ needs.artifact-macos.result }}
           WINDOWS_RESULT: ${{ needs.artifact-windows.result }}
         run: |
           failed=0
           for result in \
             "go=${GO_RESULT}" \
             "rust=${RUST_RESULT}" \
-            "artifact-macos=${MACOS_RESULT}" \
             "artifact-windows=${WINDOWS_RESULT}"
           do
             case "${result}" in

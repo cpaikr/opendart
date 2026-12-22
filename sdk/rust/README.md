@@ -38,7 +38,7 @@ Go contract:
 ```
 
 `scripts/verify` is the command source shared by local development and Linux
-GitHub Actions. Native macOS and Windows artifact checks remain CI-owned.
+GitHub Actions. Native Windows artifact checks remain CI-owned.
 
 To reproduce the repository-only CLI loopback seams directly:
 

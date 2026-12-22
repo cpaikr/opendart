@@ -10,7 +10,7 @@ and allows publication only to crates.io.
 
 Credential-free verification checks the exact package inventory, packages the
 SDK and CLI workspace together, and installs the CLI from source with
-`--locked --offline`. Linux, macOS, and Windows runners execute both
+`--locked --offline`. Linux and Windows runners execute both
 `opendart --version` and keyless `opendart operations list` from a clean install
 root. A local POSIX equivalent is:
 
@@ -22,6 +22,20 @@ CARGO_TARGET_DIR="${install_workspace}/target" \
   --path sdk/rust/crates/opendart-cli --root "${install_workspace}/root"
 "${install_workspace}/root/bin/opendart" --version
 "${install_workspace}/root/bin/opendart" operations list
+```
+
+### Check macOS locally
+
+CI does not run macOS, but macOS has its own artifact publication code and stays
+in the [support matrix](public-contract.md). On a Mac, run these tests and the
+clean install above before a CLI release and after changing
+`sdk/rust/crates/opendart-cli/src/artifact`:
+
+```sh
+RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline \
+  --manifest-path sdk/rust/Cargo.toml -p opendart-cli --bin opendart
+RUSTFLAGS="--cfg opendart_compat" cargo +1.97.1 test --locked --offline \
+  --manifest-path sdk/rust/Cargo.toml -p opendart-cli --test binary_loopback
 ```
 
 Moving the SDK or JSON encoder pin requires explicit CLI compatibility review.

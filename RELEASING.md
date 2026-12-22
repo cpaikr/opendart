@@ -116,7 +116,9 @@ review, resolved conversations, and a successful `verify` result. Main branch
 protection requires that stable context.
 
 For ordinary pull requests, `Verify / verify` succeeds only when the
-independent Go, Rust, macOS artifact, and Windows artifact jobs all succeed.
+independent Go, Rust, and Windows artifact jobs all succeed. CI does not run
+macOS. Before releasing the CLI, run its
+[local macOS check](docs/rust-cli/verification-and-release.md#check-macos-locally).
 The repository-owned commands and exact job policy live in `scripts/verify`,
 `.github/workflows/verify.yml`, and `internal/releaseguard`.
 
