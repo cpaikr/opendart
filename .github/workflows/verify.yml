@@ -24,7 +24,7 @@ permissions:
 
 jobs:
   go:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -51,7 +51,7 @@ jobs:
         run: ./scripts/verify go
 
   rust:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -72,7 +72,7 @@ jobs:
         run: ./scripts/verify rust
 
   artifact-windows:
-    runs-on: windows-latest
+    runs-on: blacksmith-2vcpu-windows-2025
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -127,7 +127,7 @@ jobs:
       - go
       - rust
       - artifact-windows
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5
     steps:
       - name: Require successful verification jobs
