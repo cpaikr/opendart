@@ -1216,7 +1216,7 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 	dispatch := release.Jobs["dispatch-release-pr-checks"]
 	expectedDispatchPermissions := map[string]string{"actions": "write", "contents": "read", "pull-requests": "read"}
 	expectedDispatchOutputs := map[string]string{"proposals": "${{ steps.dispatch.outputs.proposals }}"}
-	if !workflowNeedsExactly(dispatch.Needs, "release-please") || !reflect.DeepEqual(dispatch.Permissions, expectedDispatchPermissions) || !reflect.DeepEqual(dispatch.Outputs, expectedDispatchOutputs) || dispatch.RunsOn != "ubuntu-latest" || dispatch.TimeoutMinutes != 10 || !defaultRunSettings(dispatch.Defaults) || dispatch.ContinueOnError || !exactWorkflowExpression(dispatch.If, "needs.release-please.outputs.prs != '[]'") || !reflect.DeepEqual(stepNames(dispatch.Steps), []string{"Dispatch exact-SHA release proposal checks"}) {
+	if !workflowNeedsExactly(dispatch.Needs, "release-please") || !reflect.DeepEqual(dispatch.Permissions, expectedDispatchPermissions) || !reflect.DeepEqual(dispatch.Outputs, expectedDispatchOutputs) || dispatch.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || dispatch.TimeoutMinutes != 10 || !defaultRunSettings(dispatch.Defaults) || dispatch.ContinueOnError || !exactWorkflowExpression(dispatch.If, "needs.release-please.outputs.prs != '[]'") || !reflect.DeepEqual(stepNames(dispatch.Steps), []string{"Dispatch exact-SHA release proposal checks"}) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "isolates actions-write authority in the release proposal dispatcher"}
 	}
 	dispatchStep := dispatch.Steps[0]
@@ -1231,7 +1231,7 @@ func checkReleasePipelineWorkflow(release workflow, source string) error {
 	report := release.Jobs["report-release-pr-status"]
 	expectedReportPermissions := map[string]string{"actions": "read", "contents": "read", "pull-requests": "read", "statuses": "write"}
 	expectedReportMatrix := map[string]string{"proposal": "${{ fromJSON(needs.dispatch-release-pr-checks.outputs.proposals) }}"}
-	if !workflowNeedsExactly(report.Needs, "dispatch-release-pr-checks") || !reflect.DeepEqual(report.Permissions, expectedReportPermissions) || report.Strategy.FailFast == nil || *report.Strategy.FailFast || !reflect.DeepEqual(report.Strategy.Matrix, expectedReportMatrix) || report.RunsOn != "ubuntu-latest" || report.TimeoutMinutes != 45 || !defaultRunSettings(report.Defaults) || report.ContinueOnError || !exactWorkflowExpression(report.If, "needs.dispatch-release-pr-checks.outputs.proposals != '[]'") || !reflect.DeepEqual(stepNames(report.Steps), []string{"Report exact-SHA release proposal status"}) {
+	if !workflowNeedsExactly(report.Needs, "dispatch-release-pr-checks") || !reflect.DeepEqual(report.Permissions, expectedReportPermissions) || report.Strategy.FailFast == nil || *report.Strategy.FailFast || !reflect.DeepEqual(report.Strategy.Matrix, expectedReportMatrix) || report.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || report.TimeoutMinutes != 45 || !defaultRunSettings(report.Defaults) || report.ContinueOnError || !exactWorkflowExpression(report.If, "needs.dispatch-release-pr-checks.outputs.proposals != '[]'") || !reflect.DeepEqual(stepNames(report.Steps), []string{"Report exact-SHA release proposal status"}) {
 		return &Error{Artifact: releaseWorkflowArtifact, Invariant: "isolates exact-run inspection and commit-status authority in the trusted release orchestrator"}
 	}
 	reportStep := report.Steps[0]
@@ -1339,7 +1339,7 @@ func checkRustCrateWorkflow(release workflow, source string) error {
 		"artifact_digest": "${{ steps.upload.outputs['artifact-digest'] }}",
 		"artifact_name":   "${{ steps.evidence.outputs.artifact_name }}",
 	}
-	if !workflowNeedsExactly(candidate.Needs) || !reflect.DeepEqual(candidate.Permissions, map[string]string{"contents": "read"}) || !reflect.DeepEqual(candidate.Outputs, expectedCandidateOutputs) || candidate.Environment != "" || candidate.RunsOn != "ubuntu-latest" || candidate.TimeoutMinutes != 35 || !defaultJobExecution(candidate) || !defaultRunSettings(candidate.Defaults) || !reflect.DeepEqual(stepNames(candidate.Steps), expectedCandidateSteps) {
+	if !workflowNeedsExactly(candidate.Needs) || !reflect.DeepEqual(candidate.Permissions, map[string]string{"contents": "read"}) || !reflect.DeepEqual(candidate.Outputs, expectedCandidateOutputs) || candidate.Environment != "" || candidate.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || candidate.TimeoutMinutes != 35 || !defaultJobExecution(candidate) || !defaultRunSettings(candidate.Defaults) || !reflect.DeepEqual(stepNames(candidate.Steps), expectedCandidateSteps) {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "builds candidate evidence without publication authority"}
 	}
 	expectedCandidateCheckout := map[string]any{"fetch-depth": 0, "persist-credentials": false, "ref": "${{ inputs.candidate_sha }}"}
@@ -1370,7 +1370,7 @@ func checkRustCrateWorkflow(release workflow, source string) error {
 
 	publish := release.Jobs["publish"]
 	expectedPublishSteps := []string{"Validate publication identity", "Check out candidate revision", "Download candidate evidence", "Recheck candidate evidence", "Install pinned Rust toolchain", "Publish at most once and reconcile"}
-	if !workflowNeedsExactly(publish.Needs, "candidate") || !reflect.DeepEqual(publish.Permissions, map[string]string{"contents": "read"}) || publish.Environment != "crates-io-opendart" || publish.RunsOn != "ubuntu-latest" || publish.TimeoutMinutes != 20 || !defaultJobExecution(publish) || !defaultRunSettings(publish.Defaults) || !reflect.DeepEqual(stepNames(publish.Steps), expectedPublishSteps) {
+	if !workflowNeedsExactly(publish.Needs, "candidate") || !reflect.DeepEqual(publish.Permissions, map[string]string{"contents": "read"}) || publish.Environment != "crates-io-opendart" || publish.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || publish.TimeoutMinutes != 20 || !defaultJobExecution(publish) || !defaultRunSettings(publish.Defaults) || !reflect.DeepEqual(stepNames(publish.Steps), expectedPublishSteps) {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "isolates registry authority in the literal protected publication environment"}
 	}
 	expectedPublishEnv := map[string]string{
@@ -1400,7 +1400,7 @@ func checkRustCrateWorkflow(release workflow, source string) error {
 
 	reconcile := release.Jobs["reconcile"]
 	expectedReconcileSteps := []string{"Check out candidate revision", "Download candidate evidence", "Set up Go", "Install pinned Rust toolchain", "Acquire and verify accepted crate", "Prove clean registry consumer", "Wait for public source and docs", "Upload accepted release evidence"}
-	if !workflowNeedsExactly(reconcile.Needs, "candidate", "publish") || !reflect.DeepEqual(reconcile.Permissions, map[string]string{"contents": "read"}) || reconcile.Environment != "" || reconcile.RunsOn != "ubuntu-latest" || reconcile.TimeoutMinutes != 60 || !defaultJobExecution(reconcile) || !defaultRunSettings(reconcile.Defaults) || !reflect.DeepEqual(stepNames(reconcile.Steps), expectedReconcileSteps) {
+	if !workflowNeedsExactly(reconcile.Needs, "candidate", "publish") || !reflect.DeepEqual(reconcile.Permissions, map[string]string{"contents": "read"}) || reconcile.Environment != "" || reconcile.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || reconcile.TimeoutMinutes != 60 || !defaultJobExecution(reconcile) || !defaultRunSettings(reconcile.Defaults) || !reflect.DeepEqual(stepNames(reconcile.Steps), expectedReconcileSteps) {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "reconciles accepted public artifacts without registry authority"}
 	}
 	expectedReconcile := []releaseStepExpectation{
@@ -1433,7 +1433,7 @@ func checkRustCrateWorkflow(release workflow, source string) error {
 	expectedFinalizeEnv := map[string]string{"CANDIDATE_SHA": "${{ inputs.candidate_sha }}", "EXPECTED_PRERELEASE": "${{ inputs.prerelease }}", "GH_TOKEN": "${{ github.token }}", "TAG_NAME": "${{ inputs.tag_name }}"}
 	expectedFinalize := []releaseStepExpectation{{name: "Validate and publish matching GitHub draft", runDigest: finalizeScriptDigest, env: expectedFinalizeEnv}}
 	finalizeStepsOK, finalizeDetail := exactReleaseSteps(finalize.Steps, expectedFinalize)
-	if !workflowNeedsExactly(finalize.Needs, "reconcile") || !reflect.DeepEqual(finalize.Permissions, map[string]string{"contents": "write"}) || finalize.Environment != "" || finalize.RunsOn != "ubuntu-latest" || finalize.TimeoutMinutes != 10 || !defaultJobExecution(finalize) || !defaultRunSettings(finalize.Defaults) || !finalizeStepsOK || !containsAll(finalize.Steps[0].Run, ".targetCommitish == $sha", "probe_tag_ref()", "gh api --include", "if test \"${http_status}\" = 404", "tag_ref_status=\"$(probe_tag_ref \"${TAG_NAME}\")\"", "case \"$(jq -r .isDraft", "true)", "false)\n    test \"$(gh api", "--draft=false", "--latest=false", "commits/${TAG_NAME}") {
+	if !workflowNeedsExactly(finalize.Needs, "reconcile") || !reflect.DeepEqual(finalize.Permissions, map[string]string{"contents": "write"}) || finalize.Environment != "" || finalize.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || finalize.TimeoutMinutes != 10 || !defaultJobExecution(finalize) || !defaultRunSettings(finalize.Defaults) || !finalizeStepsOK || !containsAll(finalize.Steps[0].Run, ".targetCommitish == $sha", "probe_tag_ref()", "gh api --include", "if test \"${http_status}\" = 404", "tag_ref_status=\"$(probe_tag_ref \"${TAG_NAME}\")\"", "case \"$(jq -r .isDraft", "true)", "false)\n    test \"$(gh api", "--draft=false", "--latest=false", "commits/${TAG_NAME}") {
 		return &Error{Artifact: rustCrateWorkflowArtifact, Invariant: "publishes only the matching GitHub draft after registry reconciliation", Detail: finalizeDetail}
 	}
 
@@ -1550,7 +1550,7 @@ func checkVerificationJob(name string, job workflowJob, expected []workflowStepE
 	if !defaultRunSettings(job.Defaults) {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "verification work jobs use default run settings", Detail: name}
 	}
-	if job.RunsOn != "ubuntu-latest" || job.TimeoutMinutes != 30 {
+	if job.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || job.TimeoutMinutes != 30 {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "verification work jobs use the approved runner and timeout", Detail: name}
 	}
 	if len(job.Steps) != len(expected) {
@@ -1589,7 +1589,7 @@ func checkVerifyAggregateJob(job workflowJob) error {
 	if !workflowNeedsExactly(job.Needs, requiredJobs...) {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "aggregate verify job depends on every required job"}
 	}
-	if !defaultRunSettings(job.Defaults) || job.RunsOn != "ubuntu-latest" || job.TimeoutMinutes != 5 {
+	if !defaultRunSettings(job.Defaults) || job.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || job.TimeoutMinutes != 5 {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "aggregate verify job uses only approved runtime settings"}
 	}
 	if len(job.Steps) != 1 {
@@ -1617,7 +1617,7 @@ func checkWindowsArtifactJob(name string, job workflowJob) error {
 	if !defaultJobExecution(job) || !workflowNeedsExactly(job.Needs) || job.Environment != "" || job.Uses != "" || len(job.Permissions) != 0 || !defaultRunSettings(job.Defaults) {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "native artifact jobs use default execution controls", Detail: name}
 	}
-	if job.RunsOn != "windows-latest" || job.TimeoutMinutes != 20 {
+	if job.RunsOn != "blacksmith-2vcpu-windows-2025" || job.TimeoutMinutes != 20 {
 		return &Error{Artifact: verifyWorkflowArtifact, Invariant: "native artifact jobs use approved runners and timeouts", Detail: name}
 	}
 	expected := []workflowStepExpectation{
@@ -1677,7 +1677,7 @@ func checkLiveWorkflow(live workflow, source string) error {
 	if err := require(liveWorkflowArtifact, "producer has read-only repository permission", reflect.DeepEqual(job.Permissions, map[string]string{"contents": "read"}), ""); err != nil {
 		return err
 	}
-	if !standardJobControls(job, "ubuntu-latest", 30) {
+	if !standardJobControls(job, "blacksmith-2vcpu-ubuntu-2404", 30) {
 		return &Error{Artifact: liveWorkflowArtifact, Invariant: "producer uses only approved execution controls"}
 	}
 	expectedNames := []string{"Check out trusted revision", "Set up Go", "Install pinned Rust toolchain", "Fetch locked Rust dependencies", "Build live runners without credentials", "Recheck offline gates", "Run live conformance and Rust CLI smoke", "Upload sanitized report"}
@@ -1773,7 +1773,7 @@ func checkNotifyWorkflow(notify workflow, source string) error {
 	if !reflect.DeepEqual(job.Permissions, expectedPermissions) || job.Environment != "" {
 		return &Error{Artifact: notifyWorkflowArtifact, Invariant: "isolates minimal issue authority without the protected environment"}
 	}
-	if !standardJobControls(job, "ubuntu-latest", 20) {
+	if !standardJobControls(job, "blacksmith-2vcpu-ubuntu-2404", 20) {
 		return &Error{Artifact: notifyWorkflowArtifact, Invariant: "notifier uses only approved execution controls"}
 	}
 	expectedNames := []string{"Check out trusted producer revision", "Set up Go", "Download sanitized report", "Update live conformance issue"}
@@ -1846,7 +1846,7 @@ func checkDriftWorkflow(drift workflow, source string) error {
 	if !reflect.DeepEqual(job.Permissions, map[string]string{"contents": "read"}) || job.Environment != "" {
 		return &Error{Artifact: driftWorkflowArtifact, Invariant: "uses only read-only repository authority without a protected environment"}
 	}
-	if !standardJobControls(job, "ubuntu-latest", 30) {
+	if !standardJobControls(job, "blacksmith-2vcpu-ubuntu-2404", 30) {
 		return &Error{Artifact: driftWorkflowArtifact, Invariant: "producer uses only approved execution controls"}
 	}
 	expectedNames := []string{"Check out trusted revision", "Set up Go", "Recheck credential-free repository gates", "Compare the public guide", "Upload sanitized report"}
@@ -1920,7 +1920,7 @@ func checkDriftNotifyWorkflow(notify workflow, source string) error {
 	if !reflect.DeepEqual(job.Permissions, expectedPermissions) || job.Environment != "" {
 		return &Error{Artifact: driftNotifyArtifact, Invariant: "isolates minimal issue authority without a protected environment"}
 	}
-	if !standardJobControls(job, "ubuntu-latest", 20) {
+	if !standardJobControls(job, "blacksmith-2vcpu-ubuntu-2404", 20) {
 		return &Error{Artifact: driftNotifyArtifact, Invariant: "notifier uses only approved execution controls"}
 	}
 	expectedNames := []string{"Check out trusted producer revision", "Set up Go", "Download sanitized report", "Update public guide drift issue"}

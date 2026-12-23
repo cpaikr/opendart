@@ -28,7 +28,7 @@ func TestCheckAcceptsRepositoryReleasePolicy(t *testing.T) {
 
 func TestVerifyAggregateScriptFailsClosed(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the GitHub aggregate runs with a POSIX shell on ubuntu-latest")
+		t.Skip("the GitHub aggregate runs with a POSIX shell on blacksmith-2vcpu-ubuntu-2404")
 	}
 	tests := []struct {
 		name    string
@@ -255,7 +255,7 @@ func TestCheckRejectsFullRaceWorkflowMutations(t *testing.T) {
 		{name: "manual trigger", old: "  workflow_dispatch:", replacement: "  pull_request:", invariant: "weekly schedule and manual dispatch only"},
 		{name: "permissions", old: "contents: read", replacement: "contents: write", invariant: "permissions are read-only"},
 		{name: "cancellation", old: "cancel-in-progress: false", replacement: "cancel-in-progress: true", invariant: "non-cancelling"},
-		{name: "runner", old: "runs-on: ubuntu-latest", replacement: "runs-on: macos-latest", invariant: "approved runner and timeout"},
+		{name: "runner", old: "runs-on: blacksmith-2vcpu-ubuntu-2404", replacement: "runs-on: macos-latest", invariant: "approved runner and timeout"},
 		{name: "condition bypass", old: "  full-race:\n    runs-on:", replacement: "  full-race:\n    if: always()\n    runs-on:", invariant: "default execution controls"},
 		{name: "script entrypoint", old: "run: ./scripts/verify full-race", replacement: "run: go test ./...", invariant: "approved full-race steps"},
 		{name: "unpinned setup", old: "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e", replacement: "actions/setup-go@v7", invariant: "third-party step action is pinned"},
@@ -304,7 +304,7 @@ func TestSemanticVersionPolicy(t *testing.T) {
 
 func TestReleaseProposalStatusScript(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the reporter runs with bash on ubuntu-latest")
+		t.Skip("the reporter runs with bash on blacksmith-2vcpu-ubuntu-2404")
 	}
 	source, err := os.ReadFile(filepath.Join(repositoryRoot(t), filepath.FromSlash(releaseWorkflowArtifact)))
 	if err != nil {
@@ -1023,7 +1023,7 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "release extra job", artifact: releaseWorkflowArtifact,
-			old: "jobs:\n  verify:", replacement: "jobs:\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unsafe\n\n  verify:",
+			old: "jobs:\n  verify:", replacement: "jobs:\n  extra:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    steps:\n      - run: echo unsafe\n\n  verify:",
 			invariant: "contains only approved release jobs",
 		},
 		{
@@ -1153,7 +1153,7 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "crate workflow extra job", artifact: rustCrateWorkflowArtifact,
-			old: "jobs:\n  candidate:", replacement: "jobs:\n  unsafe:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo unsafe\n\n  candidate:",
+			old: "jobs:\n  candidate:", replacement: "jobs:\n  unsafe:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    steps:\n      - run: echo unsafe\n\n  candidate:",
 			invariant: "contains only candidate",
 		},
 		{
@@ -1296,7 +1296,7 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "verify extra job", artifact: verifyWorkflowArtifact,
-			old: "jobs:\n  go:", replacement: "jobs:\n  extra:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Unexpected\n        run: echo unexpected\n\n  go:",
+			old: "jobs:\n  go:", replacement: "jobs:\n  extra:\n    runs-on: blacksmith-2vcpu-ubuntu-2404\n    timeout-minutes: 5\n    steps:\n      - name: Unexpected\n        run: echo unexpected\n\n  go:",
 			invariant: "contains only approved verification jobs",
 		},
 		{
@@ -1444,7 +1444,7 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "native artifact runner", artifact: verifyWorkflowArtifact,
-			old: "runs-on: windows-latest", replacement: "runs-on: ubuntu-latest",
+			old: "runs-on: blacksmith-2vcpu-windows-2025", replacement: "runs-on: blacksmith-2vcpu-ubuntu-2404",
 			invariant: "native artifact jobs use approved runners and timeouts",
 		},
 		{
@@ -1469,7 +1469,7 @@ func TestCheckRejectsReleasePolicyMutations(t *testing.T) {
 		},
 		{
 			name: "Go runner", artifact: verifyWorkflowArtifact,
-			old: "runs-on: ubuntu-latest", replacement: "runs-on: macos-latest",
+			old: "runs-on: blacksmith-2vcpu-ubuntu-2404", replacement: "runs-on: macos-latest",
 			invariant: "verification work jobs use the approved runner and timeout",
 		},
 		{
@@ -1906,7 +1906,7 @@ func TestScriptDigestMismatchDetailReportsComputedDigest(t *testing.T) {
 
 func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the release workflow runs with a POSIX shell on ubuntu-latest")
+		t.Skip("the release workflow runs with a POSIX shell on blacksmith-2vcpu-ubuntu-2404")
 	}
 	for _, tool := range []string{"bash", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -2113,7 +2113,7 @@ func TestReleaseComponentRecoveryScenarios(t *testing.T) {
 
 func TestHeldSDKCandidatesRejectMismatchedState(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("the release workflow runs with a POSIX shell on ubuntu-latest")
+		t.Skip("the release workflow runs with a POSIX shell on blacksmith-2vcpu-ubuntu-2404")
 	}
 	for _, tool := range []string{"bash", "jq"} {
 		if _, err := exec.LookPath(tool); err != nil {

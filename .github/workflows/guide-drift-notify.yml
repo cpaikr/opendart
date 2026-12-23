@@ -20,7 +20,7 @@ jobs:
       actions: read
       contents: read
       issues: write
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - name: Check out trusted producer revision

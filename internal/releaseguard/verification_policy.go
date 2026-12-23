@@ -140,7 +140,7 @@ func checkFullRaceWorkflow(fullRace workflow, source string) error {
 	if !defaultRunSettings(job.Defaults) {
 		return &Error{Artifact: fullRaceWorkflowArtifact, Invariant: "full-race job uses default run settings"}
 	}
-	if job.RunsOn != "ubuntu-latest" || job.TimeoutMinutes != 30 {
+	if job.RunsOn != "blacksmith-2vcpu-ubuntu-2404" || job.TimeoutMinutes != 30 {
 		return &Error{Artifact: fullRaceWorkflowArtifact, Invariant: "full-race job uses the approved runner and timeout"}
 	}
 	expectedSteps := []workflowStepExpectation{

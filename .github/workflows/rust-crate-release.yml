@@ -54,7 +54,7 @@ jobs:
   candidate:
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 35
     outputs:
       artifact_name: ${{ steps.evidence.outputs.artifact_name }}
@@ -168,7 +168,7 @@ jobs:
     permissions:
       contents: read
     environment: crates-io-opendart
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 20
     steps:
       - name: Validate publication identity
@@ -289,7 +289,7 @@ jobs:
       - publish
     permissions:
       contents: read
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 60
     steps:
       - name: Check out candidate revision
@@ -404,7 +404,7 @@ jobs:
     needs: reconcile
     permissions:
       contents: write
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     steps:
       - name: Validate and publish matching GitHub draft

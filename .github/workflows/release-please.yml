@@ -339,7 +339,7 @@ jobs:
       actions: write
       contents: read
       pull-requests: read
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
     outputs:
       proposals: ${{ steps.dispatch.outputs.proposals }}
@@ -391,7 +391,7 @@ jobs:
       fail-fast: false
       matrix:
         proposal: ${{ fromJSON(needs.dispatch-release-pr-checks.outputs.proposals) }}
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 45
     steps:
       - name: Report exact-SHA release proposal status
